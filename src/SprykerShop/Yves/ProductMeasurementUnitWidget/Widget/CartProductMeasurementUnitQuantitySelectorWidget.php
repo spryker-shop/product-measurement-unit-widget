@@ -9,6 +9,7 @@ namespace SprykerShop\Yves\ProductMeasurementUnitWidget\Widget;
 
 use Generated\Shared\Transfer\ItemTransfer;
 use Spryker\Yves\Kernel\Widget\AbstractWidget;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
  * @method \SprykerShop\Yves\ProductMeasurementUnitWidget\ProductMeasurementUnitWidgetFactory getFactory()
@@ -34,6 +35,13 @@ class CartProductMeasurementUnitQuantitySelectorWidget extends AbstractWidget
      * @var string
      */
     protected const PARAMETER_NUMBER_FORMAT_CONFIG = 'numberFormatConfig';
+
+    /**
+     * @uses \Spryker\Yves\Http\Plugin\Application\HttpApplicationPlugin::SERVICE_REQUEST_STACK
+     */
+    protected const string SERVICE_REQUEST_STACK = 'request_stack';
+
+    protected const string REQUEST_ATTRIBUTE_NUMBER_FORMAT_CONFIGS = '_product_measurement_unit_widget_number_format_configs';
 
     public function __construct(ItemTransfer $itemTransfer)
     {
@@ -75,12 +83,33 @@ class CartProductMeasurementUnitQuantitySelectorWidget extends AbstractWidget
 
     protected function addNumberFormatConfigParameter(): void
     {
-        $numberFormatConfigTransfer = $this->getFactory()
-            ->getUtilNumberService()
-            ->getNumberFormatConfig(
-                $this->getFactory()->getLocaleClient()->getCurrentLocale(),
-            );
+        $this->addParameter(
+            static::PARAMETER_NUMBER_FORMAT_CONFIG,
+            $this->getNumberFormatConfig($this->getFactory()->getLocaleClient()->getCurrentLocale()),
+        );
+    }
 
-        $this->addParameter(static::PARAMETER_NUMBER_FORMAT_CONFIG, $numberFormatConfigTransfer->toArray());
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getNumberFormatConfig(string $localeName): array
+    {
+        $request = $this->findMainRequest();
+        $numberFormatConfigs = (array)$request?->attributes->get(static::REQUEST_ATTRIBUTE_NUMBER_FORMAT_CONFIGS, []);
+
+        if (!isset($numberFormatConfigs[$localeName])) {
+            $numberFormatConfigs[$localeName] = $this->getFactory()
+                ->getUtilNumberService()
+                ->getNumberFormatConfig($localeName)
+                ->toArray();
+            $request?->attributes->set(static::REQUEST_ATTRIBUTE_NUMBER_FORMAT_CONFIGS, $numberFormatConfigs);
+        }
+
+        return $numberFormatConfigs[$localeName];
+    }
+
+    protected function findMainRequest(): ?Request
+    {
+        return $this->getGlobalContainer()->get(static::SERVICE_REQUEST_STACK)->getMainRequest();
     }
 }
